@@ -6,7 +6,7 @@ SRC = src/main.c src/app.c src/patient.c src/list.c src/advanced.c src/stats.c s
 OBJ = $(SRC:.c=.o)
 BIN = urgences
 
-TEST_SRC = tests/test_lists.c src/patient.c src/list.c src/advanced.c src/storage.c
+TEST_SRC = tests/test_lists.c src/patient.c src/list.c src/advanced.c src/storage.c src/app.c src/undo.c src/log.c
 TEST_OBJ = $(TEST_SRC:.c=.o)
 TEST_BIN = tests/test_lists
 

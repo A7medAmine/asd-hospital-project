@@ -1,9 +1,11 @@
 #include <assert.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "../src/advanced.h"
+#include "../src/app.h"
 #include "../src/list.h"
 #include "../src/storage.h"
 
@@ -430,6 +432,80 @@ static void test_take_charge_and_history(void) {
     list_clear(&history);
 }
 
+static void test_auto_increment_id(void) {
+    App app;
+    Patient p;
+    int id = 0;
+
+    app_init(&app);
+    assert(app.next_id == 1);
+
+    /* Sequential auto IDs starting at 1 */
+    id = app_next_id(&app);
+    assert(id == 1);
+    p = make_patient(id, "First", "08:00", 2, SERVICE_CARDIOLOGIE, ++app.seq);
+    assert(list_insert_sorted(&app.waiting, &p) == STATUS_OK);
+    app_record_id(&app, p.id);
+    assert(app.next_id == 2);
+
+    id = app_next_id(&app);
+    assert(id == 2);
+    p = make_patient(id, "Second", "08:05", 1, SERVICE_PEDIATRIE, ++app.seq);
+    assert(list_insert_sorted(&app.waiting, &p) == STATUS_OK);
+    app_record_id(&app, p.id);
+    assert(app.next_id == 3);
+
+    /* Manual higher ID advances next_id */
+    p = make_patient(10, "Manual Ten", "08:10", 3, SERVICE_GENERALE, ++app.seq);
+    assert(list_insert_sorted(&app.waiting, &p) == STATUS_OK);
+    app_record_id(&app, p.id);
+    assert(app_next_id(&app) == 11);
+
+    /* Manual lower ID (gap fill) does not regress next_id */
+    p = make_patient(5, "Manual Five", "08:15", 3, SERVICE_GENERALE, ++app.seq);
+    assert(list_insert_sorted(&app.waiting, &p) == STATUS_OK);
+    app_record_id(&app, p.id);
+    assert(app_next_id(&app) == 11);
+
+    /* Deleting a patient does not regress next_id */
+    assert(list_delete(&app.waiting, 10) == STATUS_OK);
+    assert(app_next_id(&app) == 11);
+
+    /* IDs in history/aux1/aux2 are skipped if next_id collides */
+    p = make_patient(11, "In History", "08:20", 1, SERVICE_NEUROLOGIE, ++app.seq);
+    p.state = STATE_TRAITE;
+    assert(list_append(&app.history, &p) == STATUS_OK);
+    p = make_patient(12, "In Aux1", "08:25", 1, SERVICE_RADIOLOGIE, ++app.seq);
+    assert(list_insert_sorted(&app.aux1, &p) == STATUS_OK);
+    p = make_patient(13, "In Aux2", "08:30", 2, SERVICE_TRAUMATOLOGIE, ++app.seq);
+    assert(list_insert_sorted(&app.aux2, &p) == STATUS_OK);
+    assert(app_id_exists(&app, 11));
+    assert(app_id_exists(&app, 12));
+    assert(app_id_exists(&app, 13));
+    assert(app_next_id(&app) == 14);
+
+    /* Sync after load computes max across all lists */
+    app.next_id = 1;
+    app_sync_next_id(&app);
+    assert(app.next_id == 14);
+    assert(app_next_id(&app) == 14);
+
+    /* INT_MAX manual ID does not overflow next_id */
+    p = make_patient(INT_MAX, "Max ID", "08:35", 3, SERVICE_GENERALE, ++app.seq);
+    assert(list_insert_sorted(&app.waiting, &p) == STATUS_OK);
+    app_record_id(&app, p.id);
+    assert(app.next_id == 14);
+    app_sync_next_id(&app);
+    assert(app.next_id == 14);
+
+    /* Wrap-around when next_id is INT_MAX and INT_MAX is taken */
+    app.next_id = INT_MAX;
+    assert(app_next_id(&app) == 3);
+
+    app_destroy(&app);
+    (void)printf("[PASS] auto increment ID\n");
+}
+
 int main(void) {
     (void)printf("=== URGENCES+ tests ===\n\n");
     test_priority_fifo();
@@ -443,6 +519,7 @@ int main(void) {
     test_save_load_round_trip();
     test_corrupted_load();
     test_take_charge_and_history();
+    test_auto_increment_id();
     (void)printf("\nAll tests passed.\n");
     return 0;
 }

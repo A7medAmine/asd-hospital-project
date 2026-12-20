@@ -1,5 +1,23 @@
 #include "app.h"
 
+#include <limits.h>
+
+static int list_max_id_below_limit(const List *list) {
+    const Node *cur = NULL;
+    int max_id = 0;
+    if (list == NULL) {
+        return 0;
+    }
+    cur = list->head;
+    while (cur != NULL) {
+        if (cur->patient.id > max_id && cur->patient.id < INT_MAX) {
+            max_id = cur->patient.id;
+        }
+        cur = cur->next;
+    }
+    return max_id;
+}
+
 void app_init(App *app) {
     if (app == NULL) {
         return;
@@ -9,6 +27,7 @@ void app_init(App *app) {
     list_init(&app->aux1);
     list_init(&app->aux2);
     app->seq = 0UL;
+    app->next_id = 1;
     app->minutes[0] = 0;
     app->minutes[1] = 20;
     app->minutes[2] = 15;
@@ -31,4 +50,78 @@ void app_destroy(App *app) {
     undo_clear(&app->undo);
     log_clear(&app->log);
     app->seq = 0UL;
+    app->next_id = 1;
+}
+
+bool app_id_exists(const App *app, int id) {
+    if (app == NULL) {
+        return false;
+    }
+    if (list_contains_id(&app->waiting, id)) {
+        return true;
+    }
+    if (list_contains_id(&app->history, id)) {
+        return true;
+    }
+    if (list_contains_id(&app->aux1, id)) {
+        return true;
+    }
+    if (list_contains_id(&app->aux2, id)) {
+        return true;
+    }
+    return false;
+}
+
+int app_next_id(const App *app) {
+    int start = 1;
+    int candidate = 1;
+    if (app == NULL) {
+        return 1;
+    }
+    start = (app->next_id >= 1) ? app->next_id : 1;
+    candidate = start;
+    do {
+        if (!app_id_exists(app, candidate)) {
+            return candidate;
+        }
+        candidate = (candidate < INT_MAX) ? (candidate + 1) : 1;
+    } while (candidate != start);
+    return 0;
+}
+
+void app_record_id(App *app, int id) {
+    if (app == NULL || id <= 0) {
+        return;
+    }
+    if (app->next_id < 1) {
+        app->next_id = 1;
+    }
+    if (id >= app->next_id && id < INT_MAX) {
+        app->next_id = id + 1;
+    }
+}
+
+void app_sync_next_id(App *app) {
+    int max_id = 0;
+    int m = 0;
+    if (app == NULL) {
+        return;
+    }
+    m = list_max_id_below_limit(&app->waiting);
+    if (m > max_id) {
+        max_id = m;
+    }
+    m = list_max_id_below_limit(&app->history);
+    if (m > max_id) {
+        max_id = m;
+    }
+    m = list_max_id_below_limit(&app->aux1);
+    if (m > max_id) {
+        max_id = m;
+    }
+    m = list_max_id_below_limit(&app->aux2);
+    if (m > max_id) {
+        max_id = m;
+    }
+    app->next_id = max_id + 1;
 }

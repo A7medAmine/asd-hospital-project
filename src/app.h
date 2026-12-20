@@ -18,6 +18,7 @@ typedef struct {
     List aux1;
     List aux2;
     unsigned long seq;
+    int next_id;
     int minutes[URGENCY_MAX + 1];
     Lang lang;
     bool color;
@@ -28,5 +29,9 @@ typedef struct {
 
 void app_init(App *app);
 void app_destroy(App *app);
+bool app_id_exists(const App *app, int id);
+int app_next_id(const App *app);
+void app_record_id(App *app, int id);
+void app_sync_next_id(App *app);
 
 #endif

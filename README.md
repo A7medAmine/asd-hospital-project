@@ -39,42 +39,11 @@ Aucune `printf` dans la logique cœur (codes `Status` retournés). Tous les pati
 
 ## Menu (15 options)
 
-1. Enregistrer un patient (insertion triée, rejet doublon d'ID)
-2. Prendre en charge le patient suivant (pop tête → historique, état CONSULTATION)
-3. Supprimer un patient par ID
-4. Changer le niveau d'urgence (détacher/repositionner par `seq` original, sans malloc)
-5. Rechercher un patient par ID
-6. Afficher la file d'attente (ordre de traitement)
-7. Compter les patients en attente
-8. Scinder en liste1 (N1) et liste2 (N2-N3) — cellules réutilisées, stable, sans malloc
-9. Fusionner deux listes de service — tri-fusion O(n+m), doublons d'ID ignorés/libérés
-10. k-ième patient depuis la fin — deux pointeurs, sans inversion/tableau
-11. Supprimer les doublons d'ID — première occurrence conservée, O(1) espace extra
-12. Statistiques (totaux, par niveau + %, pris en charge, par service, niveau majoritaire, égalités affichées)
-13. Sauvegarder (CSV avec en-tête, inclut `seq` + historique + listes auxiliaires)
-14. Charger (validation ligne par ligne, lignes corrompues ignorées avec avertissement, reconstruction triée)
-15. Quitter (confirmation, proposition de sauvegarde, libération mémoire)
-
-Bonus : tableau de bord (horloge, mini-barre N1/N2/N3 couleur), estimation d'attente, fin de consultation, annulation (pile), journal d'audit, mode démo, visualisation de la chaîne, FR/EN, `--no-color`.
+![Menu principal](menu%20pricipale.png)
 
 ## Exemple (démo)
 
-```text
-$ ./urgences --demo --no-color
-...
-Enregistrement (ordre d'arrivée) : Ali(N3), Sara(N1), Amine(N2), Lina(N1), Yacine(N3)
-
-#    ID   Nom                      Arrivée Niv. Service          État            Attente 
-1    2    Sara Mansouri            08:05   N1   Pédiatrie        En attente       0 min
-2    4    Lina Haddad              08:15   N1   Neurologie       En attente       20 min
-3    3    Amine Cherif             08:10   N2   Traumatologie    En attente       40 min
-4    1    Ali Benali               08:00   N3   Cardiologie      En attente       55 min
-5    5    Yacine Bouzid            08:20   N3   Radiologie       En attente       65 min
-
-Ordre attendu : Sara Mansouri, Lina Haddad, Amine Cherif, Ali Benali, Yacine Bouzid
-Ordre obtenu   : Sara Mansouri, Lina Haddad, Amine Cherif, Ali Benali, Yacine Bouzid
-[OK] Résultat : conforme.
-```
+![Exemple démo](demo.png)
 
 ## Format de sauvegarde
 

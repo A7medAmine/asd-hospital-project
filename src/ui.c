@@ -49,6 +49,7 @@ typedef struct {
     const char *confirm_no;
     const char *prompt_confirm;
     const char *prompt_id;
+    const char *prompt_id_register;
     const char *prompt_name;
     const char *prompt_arrival;
     const char *prompt_urgency;
@@ -201,6 +202,7 @@ static const UiStrings STRINGS[LANG_COUNT] = {
         .confirm_no = "n",
         .prompt_confirm = "Confirmer ? (o/n) : ",
         .prompt_id = "ID du patient : ",
+        .prompt_id_register = "ID du patient (vide = auto [%d]) : ",
         .prompt_name = "Nom complet : ",
         .prompt_arrival = "Heure d'arrivée (HH:MM, vide = maintenant) : ",
         .prompt_urgency = "Niveau d'urgence (1=critique, 2=urgent, 3=normal) : ",
@@ -372,6 +374,7 @@ static const UiStrings STRINGS[LANG_COUNT] = {
         .confirm_no = "n",
         .prompt_confirm = "Confirm? (y/n): ",
         .prompt_id = "Patient ID: ",
+        .prompt_id_register = "Patient ID (empty = auto [%d]): ",
         .prompt_name = "Full name: ",
         .prompt_arrival = "Arrival time (HH:MM, empty = now): ",
         .prompt_urgency = "Urgency level (1=critical, 2=urgent, 3=normal): ",
@@ -662,7 +665,11 @@ static bool read_optional_int(App *app, const char *prompt, int min, int max, in
             *out = default_value;
             return true;
         }
-        if (!parse_int_strict(line, &value) || value < min || value > max) {
+        if (!parse_int_strict(line, &value)) {
+            (void)printf("%s%s%s\n", C(app, "\x1b[31m"), S(app)->invalid_int, C(app, "\x1b[0m"));
+            continue;
+        }
+        if (value < min || value > max) {
             (void)printf("%s%s (%d-%d)%s\n", C(app, "\x1b[31m"), S(app)->invalid_range, min, max, C(app, "\x1b[0m"));
             continue;
         }
@@ -887,25 +894,6 @@ static void log_event(App *app, LogEvent ev, int patient_id, int detail) {
     (void)log_add(&app->log, ev, patient_id, detail);
 }
 
-static bool id_exists_anywhere(const App *app, int id) {
-    if (app == NULL) {
-        return false;
-    }
-    if (list_contains_id(&app->waiting, id)) {
-        return true;
-    }
-    if (list_contains_id(&app->history, id)) {
-        return true;
-    }
-    if (list_contains_id(&app->aux1, id)) {
-        return true;
-    }
-    if (list_contains_id(&app->aux2, id)) {
-        return true;
-    }
-    return false;
-}
-
 static List *find_list_by_id(App *app, int id, UndoLocation *loc_out) {
     if (app == NULL) {
         return NULL;
@@ -932,6 +920,8 @@ static List *find_list_by_id(App *app, int id, UndoLocation *loc_out) {
 static void op_register(App *app) {
     Patient p;
     int id = 0;
+    int auto_id = 0;
+    char id_prompt[MAX_LINE];
     char name[MAX_LINE];
     char arr_line[MAX_LINE];
     int arrival = 0;
@@ -943,10 +933,16 @@ static void op_register(App *app) {
     dashboard(app);
     (void)printf("%s[1] %s%s\n\n", C(app, "\x1b[1m"), S(app)->menu[1], C(app, "\x1b[0m"));
 
-    if (!read_int(app, S(app)->prompt_id, 1, INT_MAX, &id)) {
+    auto_id = app_next_id(app);
+    if (auto_id <= 0) {
+        print_status(app, STATUS_INVALID);
         return;
     }
-    if (id_exists_anywhere(app, id)) {
+    (void)snprintf(id_prompt, sizeof(id_prompt), S(app)->prompt_id_register, auto_id);
+    if (!read_optional_int(app, id_prompt, 1, INT_MAX, auto_id, &id)) {
+        return;
+    }
+    if (app_id_exists(app, id)) {
         (void)printf("%s[%s]%s %s\n", C(app, "\x1b[31m"), S(app)->err, C(app, "\x1b[0m"), S(app)->duplicate_id);
         return;
     }
@@ -1002,6 +998,7 @@ static void op_register(App *app) {
         return;
     }
     app->seq++;
+    app_record_id(app, p.id);
     push_undo_action(app, UNDO_REGISTER, p.id, 0, UNDO_LOC_WAITING, &p);
     log_event(app, EV_REGISTER, p.id, urgency);
     (void)printf("%s[%s]%s %s\n", C(app, "\x1b[32m"), S(app)->ok, C(app, "\x1b[0m"), S(app)->registered);
@@ -1452,6 +1449,7 @@ static void op_load(App *app) {
     }
 
     undo_clear(&app->undo);
+    app_sync_next_id(app);
     log_event(app, EV_LOAD, 0, (int)(report.waiting_count + report.history_count));
     (void)printf("%s[%s]%s ", C(app, "\x1b[32m"), S(app)->ok, C(app, "\x1b[0m"));
     (void)printf(S(app)->loaded_msg,
@@ -1675,6 +1673,9 @@ static void op_undo(App *app) {
                 else target = &app->waiting;
                 st = list_insert_sorted(target, &rec.snapshot);
             }
+            if (st == STATUS_OK) {
+                app_record_id(app, rec.snapshot.id);
+            }
             break;
         }
         case UNDO_URGENCY: {
@@ -1753,6 +1754,7 @@ void ui_run_demo(App *app, bool interactive) {
     list_clear(&app->aux2);
     undo_clear(&app->undo);
     app->seq = 0;
+    app->next_id = 1;
 
     /* Registration order: Ali, Sara, Amine, Lina, Yacine (as in assignment). */
     memset(&p, 0, sizeof(p));
@@ -1766,6 +1768,7 @@ void ui_run_demo(App *app, bool interactive) {
     (void)list_insert_sorted(&app->waiting, &p);
     p.id = 5; (void)snprintf(p.name, sizeof(p.name), "%s", "Yacine Bouzid"); p.arrival_minutes = 8 * 60 + 20; p.urgency = 3; p.service = SERVICE_RADIOLOGIE; p.state = STATE_ATTENTE; p.seq = ++app->seq;
     (void)list_insert_sorted(&app->waiting, &p);
+    app_sync_next_id(app);
 
     log_event(app, EV_DEMO, 0, 5);
 
