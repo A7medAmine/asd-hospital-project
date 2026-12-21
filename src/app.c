@@ -1,6 +1,111 @@
 #include "app.h"
 
 #include <limits.h>
+#include <stdlib.h>
+
+void log_init(LogList *log) {
+    if (log == NULL) {
+        return;
+    }
+    log->head = NULL;
+    log->tail = NULL;
+    log->count = 0;
+}
+
+void log_clear(LogList *log) {
+    LogEntry *cur = NULL;
+    LogEntry *next = NULL;
+    if (log == NULL) {
+        return;
+    }
+    cur = log->head;
+    while (cur != NULL) {
+        next = cur->next;
+        free(cur);
+        cur = next;
+    }
+    log_init(log);
+}
+
+Status log_add(LogList *log, LogEvent event, int patient_id, int detail) {
+    LogEntry *entry = NULL;
+    if (log == NULL || event < 0 || event >= EV_COUNT_EVENTS) {
+        return STATUS_INVALID;
+    }
+    entry = (LogEntry *)malloc(sizeof(LogEntry));
+    if (entry == NULL) {
+        return STATUS_NO_MEMORY;
+    }
+    entry->at = time(NULL);
+    entry->event = event;
+    entry->patient_id = patient_id;
+    entry->detail = detail;
+    entry->next = NULL;
+
+    if (log->tail == NULL) {
+        log->head = entry;
+        log->tail = entry;
+    } else {
+        log->tail->next = entry;
+        log->tail = entry;
+    }
+    log->count++;
+    return STATUS_OK;
+}
+
+void undo_init(UndoStack *stack) {
+    if (stack == NULL) {
+        return;
+    }
+    stack->top = NULL;
+    stack->count = 0;
+}
+
+void undo_clear(UndoStack *stack) {
+    UndoRecord *cur = NULL;
+    UndoRecord *next = NULL;
+    if (stack == NULL) {
+        return;
+    }
+    cur = stack->top;
+    while (cur != NULL) {
+        next = cur->next;
+        free(cur);
+        cur = next;
+    }
+    undo_init(stack);
+}
+
+Status undo_push(UndoStack *stack, const UndoRecord *record) {
+    UndoRecord *node = NULL;
+    if (stack == NULL || record == NULL) {
+        return STATUS_INVALID;
+    }
+    node = (UndoRecord *)malloc(sizeof(UndoRecord));
+    if (node == NULL) {
+        return STATUS_NO_MEMORY;
+    }
+    *node = *record;
+    node->next = stack->top;
+    stack->top = node;
+    stack->count++;
+    return STATUS_OK;
+}
+
+bool undo_pop(UndoStack *stack, UndoRecord *out) {
+    UndoRecord *node = NULL;
+    if (stack == NULL || out == NULL || stack->top == NULL) {
+        return false;
+    }
+    node = stack->top;
+    *out = *node;
+    stack->top = node->next;
+    free(node);
+    if (stack->count > 0) {
+        stack->count--;
+    }
+    return true;
+}
 
 static int list_max_id_below_limit(const List *list) {
     const Node *cur = NULL;
